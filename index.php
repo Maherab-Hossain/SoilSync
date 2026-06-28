@@ -1,0 +1,814 @@
+<?php
+require_once 'db.php';
+if (isLoggedIn()) { header('Location: dashboard.php'); exit; }
+
+/* ── LIVE STATS FROM DB ─────────────────────────────────── */
+$totalFarmers  = $conn->query("SELECT COUNT(*) AS c FROM users WHERE role='farmer'")->fetch_assoc()['c'];
+$totalFields   = $conn->query("SELECT COUNT(*) AS c FROM fields")->fetch_assoc()['c'];
+$totalReports  = $conn->query("SELECT COUNT(*) AS c FROM pest_reports")->fetch_assoc()['c'];
+$totalAdvisory = $conn->query("SELECT COUNT(*) AS c FROM advisory_feed")->fetch_assoc()['c'];
+?>
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SoilSync — Bangladesh's Smart Farming Platform</title>
+  <link rel="stylesheet" href="style.css">
+  <script>(function(){var t=localStorage.getItem('soilsync_theme')||'light';document.documentElement.setAttribute('data-theme',t);})();</script>
+
+  <style>
+    body { cursor: none; }
+
+    /* ── NAV ─────────────────────────────────────────────── */
+    .land-nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 500;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 56px; height: 68px;
+      /* background: rgba(var(--bg2-rgb,255,255,255), 0.88); */
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+      transition: all 0.3s;
+      font-weight: 900;
+    }
+    .land-nav.scrolled { box-shadow: var(--shadow-md); }
+    .nav-logo { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+    .nav-logo-badge {
+      width: 38px; height: 38px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+      box-shadow: 0 4px 12px var(--accent-glow);
+    }
+    .nav-logo-name {
+      font-family: var(--font-display);
+      font-size: 20px; font-weight: 900; color: var(--text2);
+    }
+    .nav-links { display: flex; align-items: center; gap: 4px; }
+    .nav-links a {
+      padding: 7px 14px; border-radius: 50px;
+      font-size: 13.5px; font-weight: 900; color: var(--text2);
+      transition: all var(--transition);
+    }
+    .nav-links a:hover { background: var(--surface2); color: var(--text); }
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
+
+    /* ── HERO ────────────────────────────────────────────── */
+    .hero {
+      min-height: 100vh;
+      display: flex; align-items: center;
+      padding: 100px 56px 80px;
+      position: relative; overflow: hidden;
+    }
+    .hero-blob1 {
+      position: absolute; top: -200px; right: -180px;
+      width: 680px; height: 680px;
+      background: radial-gradient(circle, var(--accent-light) 0%, transparent 65%);
+      border-radius: 50%; pointer-events: none;
+    }
+    .hero-blob2 {
+      position: absolute; bottom: -100px; left: -120px;
+      width: 500px; height: 500px;
+      background: radial-gradient(circle, var(--gold-light) 0%, transparent 65%);
+      border-radius: 50%; pointer-events: none;
+    }
+    .hero-content { max-width: 640px; position: relative; z-index: 1; }
+    .hero-eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: var(--accent-light);
+      border: 1px solid var(--border); border-radius: 50px;
+      padding: 6px 16px; font-size: 12px; font-weight: 700;
+      color: var(--accent); font-family: var(--font-mono);
+      letter-spacing: 1px; text-transform: uppercase;
+      margin-bottom: 24px; animation: fadeUp 0.7s 0.1s both;
+    }
+    .hero-title {
+      font-family: var(--font-display);
+      font-size: clamp(38px, 5vw, 72px);
+      font-weight: 900; line-height: 1.05;
+      color: var(--text); margin-bottom: 22px;
+      animation: fadeUp 0.7s 0.2s both;
+    }
+    .hero-title .hl { color: var(--accent); font-style: italic; }
+    .hero-desc {
+      font-size: 17px; color: var(--text2);
+      line-height: 1.75; max-width: 520px;
+      margin-bottom: 38px; animation: fadeUp 0.7s 0.3s both;
+    }
+    .hero-actions {
+      display: flex; align-items: center; gap: 14px;
+      flex-wrap: wrap; animation: fadeUp 0.7s 0.4s both;
+    }
+    .btn-hero-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff; padding: 15px 34px; border-radius: var(--radius-sm);
+      font-family: var(--font-display); font-size: 15px; font-weight: 700;
+      box-shadow: 0 6px 24px var(--accent-glow);
+      transition: all var(--transition);
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    .btn-hero-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 32px var(--accent-glow); color: #fff; }
+    .btn-hero-outline {
+      padding: 14px 28px; border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border2);
+      font-family: var(--font-display); font-size: 15px; font-weight: 700;
+      color: var(--text2); transition: all var(--transition);
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    .btn-hero-outline:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-light); }
+
+    /* Hero floating stat cards */
+    .hero-right {
+      position: absolute; right: 56px; top: 50%;
+      transform: translateY(-50%);
+      display: flex; flex-direction: column; gap: 14px;
+      animation: fadeLeft 0.8s 0.5s both;
+    }
+    .float-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px 20px;
+      box-shadow: var(--shadow-md); min-width: 210px;
+      transition: transform 0.3s;
+    }
+    .float-card:hover { transform: translateX(-4px); }
+    .float-card-label { font-size: 11px; color: var(--text3); font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+    .float-card-val { font-family: var(--font-display); font-size: 24px; font-weight: 900; color: var(--text); line-height: 1; }
+    .float-card-sub { font-size: 12px; color: var(--text3); margin-top: 4px; }
+    .float-card-live {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 10px; font-family: var(--font-mono);
+      color: var(--success); margin-top: 6px; font-weight: 700;
+    }
+    .live-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--success);
+      animation: pulse 1.6s infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+    /* Scroll indicator */
+    .scroll-indicator {
+      position: absolute; bottom: 36px; left: 56px;
+      display: flex; align-items: center; gap: 12px;
+      font-size: 11px; color: var(--text4);
+      font-family: var(--font-mono); letter-spacing: 2px;
+      animation: fadeUp 1s 0.8s both;
+    }
+    .scroll-line {
+      width: 48px; height: 1px; background: var(--border);
+      overflow: hidden; position: relative;
+    }
+    .scroll-line::after {
+      content: ''; position: absolute; left: -100%; top: 0;
+      width: 100%; height: 100%; background: var(--accent);
+      animation: scrollPulse 2s 1.5s infinite ease-in-out;
+    }
+    @keyframes scrollPulse { 0%{left:-100%} 100%{left:100%} }
+
+    /* ── MARQUEE STRIP ────────────────────────────────────── */
+    .feat-strip {
+      background: var(--surface2);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .feat-strip-inner {
+      display: flex; padding: 0;
+      animation: stripScroll 32s linear infinite;
+      width: max-content;
+    }
+    @keyframes stripScroll { from{transform:translateX(0)} to{transform:translateX(-50%)} }
+    .feat-strip-inner:hover { animation-play-state: paused; }
+    .strip-pill {
+      display: flex; align-items: center; gap: 8px;
+      padding: 14px 32px; border-right: 1px solid var(--border);
+      white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--text2);
+    }
+    .strip-pill .si { font-size: 18px; }
+
+    /* ── SECTIONS ─────────────────────────────────────────── */
+    .land-section { padding: 100px 56px; }
+    .land-section-inner { max-width: 1100px; margin: 0 auto; }
+    .section-eyebrow {
+      font-size: 11px; font-weight: 700; letter-spacing: 3px;
+      text-transform: uppercase; color: var(--accent);
+      font-family: var(--font-mono); margin-bottom: 12px; display: block;
+    }
+    .section-heading {
+      font-family: var(--font-display);
+      font-size: clamp(28px, 3.5vw, 48px); font-weight: 900;
+      color: var(--text); line-height: 1.1; margin-bottom: 12px;
+    }
+    .section-heading em { color: var(--accent); font-style: italic; }
+    .section-body {
+      font-size: 16px; color: var(--text2); max-width: 520px;
+      line-height: 1.75; margin-bottom: 52px;
+    }
+
+    /* ── LIVE STATS ROW ───────────────────────────────────── */
+    .stats-band {
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
+      padding: 48px 56px;
+    }
+    .stats-band-inner {
+      max-width: 1100px; margin: 0 auto;
+      display: grid; grid-template-columns: repeat(4,1fr);
+      gap: 0;
+    }
+    .stat-band-item {
+      text-align: center; padding: 0 24px;
+      border-right: 1px solid rgba(255,255,255,0.2);
+    }
+    .stat-band-item:last-child { border-right: none; }
+    .stat-band-val {
+      font-family: var(--font-display); font-size: 40px; font-weight: 900;
+      color: #fff; line-height: 1;
+    }
+    .stat-band-label { font-size: 13px; color: rgba(255,255,255,0.8); margin-top: 6px; }
+
+    /* ── FEATURES GRID ────────────────────────────────────── */
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 18px;
+    }
+    .feat-card-land {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 28px;
+      position: relative; overflow: hidden;
+      transition: all var(--transition);
+    }
+    .feat-card-land::after {
+      content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+      background: linear-gradient(to bottom, var(--accent), var(--accent2));
+      transform: scaleY(0); transform-origin: bottom;
+      transition: transform 0.35s cubic-bezier(0.4,0,0.2,1);
+    }
+    .feat-card-land:hover { transform: translateY(-5px); box-shadow: var(--shadow-lg); border-color: var(--accent); }
+    .feat-card-land:hover::after { transform: scaleY(1); }
+    .feat-card-land.new-feat { border-color: var(--gold); }
+    .feat-card-land.new-feat::before {
+      content: '★ New'; position: absolute; top: 14px; right: 14px;
+      font-size: 10px; font-family: var(--font-mono); font-weight: 700;
+      background: var(--gold-light); color: var(--gold);
+      padding: 3px 8px; border-radius: 20px; letter-spacing: 0.5px;
+    }
+    .feat-num { font-size: 11px; font-family: var(--font-mono); color: var(--text4); letter-spacing: 1.5px; margin-bottom: 16px; }
+    .feat-emoji { font-size: 36px; margin-bottom: 14px; display: block; line-height: 1; }
+    .feat-title-land { font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--text); margin-bottom: 8px; }
+    .feat-desc-land { font-size: 13.5px; color: var(--text2); line-height: 1.65; }
+    .feat-tag {
+      margin-top: 16px; display: inline-block;
+      font-size: 10px; font-family: var(--font-mono);
+      letter-spacing: 1px; text-transform: uppercase;
+      padding: 3px 10px; border-radius: 3px;
+      background: var(--accent-light); color: var(--accent);
+    }
+
+    /* ── FARMERS CARD HIGHLIGHT ───────────────────────────── */
+    .fc-banner {
+      background: linear-gradient(135deg, #1a6090 0%, #1a7a38 100%);
+      border-radius: var(--radius); padding: 48px 52px;
+      display: flex; align-items: center; gap: 48px;
+      flex-wrap: wrap; position: relative; overflow: hidden;
+      margin-bottom: 0;
+    }
+    .fc-banner::before {
+      content: ''; position: absolute;
+      right: -10px; top: -30px; font-size: 200px; opacity: 0.07;
+    }
+    .fc-banner-text { flex: 1; min-width: 260px; }
+    .fc-banner-eyebrow {
+      font-size: 11px; font-family: var(--font-mono); letter-spacing: 2px;
+      text-transform: uppercase; color: rgba(255,255,255,0.7); margin-bottom: 10px;
+    }
+    .fc-banner-title {
+      font-family: var(--font-display); font-size: 32px; font-weight: 900;
+      color: #fff; line-height: 1.15; margin-bottom: 14px;
+    }
+    .fc-banner-desc { font-size: 15px; color: rgba(255,255,255,0.85); line-height: 1.7; }
+    .fc-benefits {
+      display: flex; flex-direction: column; gap: 10px;
+      flex: 1; min-width: 260px;
+    }
+    .fc-benefit {
+      display: flex; align-items: flex-start; gap: 12px;
+      background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2);
+      border-radius: var(--radius-sm); padding: 12px 16px;
+    }
+    .fc-benefit-icon { font-size: 20px; flex-shrink: 0; }
+    .fc-benefit-text { font-size: 13px; color: rgba(255,255,255,0.9); line-height: 1.5; }
+    .fc-benefit-title { font-weight: 700; color: #fff; }
+
+    /* ── HOW IT WORKS ─────────────────────────────────────── */
+    .how-grid {
+      display: grid; grid-template-columns: repeat(4,1fr);
+      gap: 0; position: relative;
+    }
+    .how-grid::before {
+      content: ''; position: absolute; top: 28px; left: 8%; right: 8%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--border), transparent);
+    }
+    .how-step { text-align: center; padding: 0 20px; }
+    .how-num {
+      width: 56px; height: 56px; background: var(--surface);
+      border: 2px solid var(--border); border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 20px;
+      font-family: var(--font-display); font-size: 22px; font-weight: 900;
+      color: var(--accent); position: relative; z-index: 1;
+      transition: all var(--transition);
+    }
+    .how-step:hover .how-num {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff; border-color: transparent;
+      box-shadow: 0 6px 20px var(--accent-glow); transform: scale(1.1);
+    }
+    .how-title { font-family: var(--font-display); font-size: 17px; font-weight: 700; color: var(--text); margin-bottom: 8px; }
+    .how-desc  { font-size: 13.5px; color: var(--text2); line-height: 1.65; }
+
+    /* ── TESTIMONIAL / FARMER QUOTE ───────────────────────── */
+    .quotes-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px,1fr));
+      gap: 18px; margin-top: 48px;
+    }
+    .quote-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 28px;
+      transition: all var(--transition);
+    }
+    .quote-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-md); }
+    .quote-stars { font-size: 16px; margin-bottom: 14px; letter-spacing: 2px; }
+    .quote-text { font-size: 14px; color: var(--text2); line-height: 1.75; margin-bottom: 18px; font-style: italic; }
+    .quote-author { display: flex; align-items: center; gap: 10px; }
+    .quote-av {
+      width: 38px; height: 38px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; flex-shrink: 0;
+    }
+    .quote-name { font-family: var(--font-display); font-size: 13px; font-weight: 700; color: var(--text); }
+    .quote-loc  { font-size: 11px; color: var(--text3); font-family: var(--font-mono); }
+
+    /* ── CTA ──────────────────────────────────────────────── */
+    .cta-section {
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 60%, #7ad050 100%);
+      padding: 100px 56px; text-align: center;
+      position: relative; overflow: hidden;
+    }
+    .cta-section::before {
+      content: ''; position: absolute; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.04'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+    }
+    .cta-title { font-family: var(--font-display); font-size: clamp(30px,4vw,56px); font-weight: 900; color: #fff; margin-bottom: 16px; position: relative; z-index: 1; }
+    .cta-desc  { font-size: 17px; color: rgba(255,255,255,0.85); margin-bottom: 40px; position: relative; z-index: 1; }
+    .cta-btns  { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; position: relative; z-index: 1; }
+    .btn-cta-white {
+      background: #fff; color: var(--accent); padding: 16px 40px;
+      border-radius: var(--radius-sm); font-family: var(--font-display);
+      font-size: 15px; font-weight: 700; transition: all var(--transition);
+      display: inline-flex; align-items: center; gap: 8px;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.12);
+    }
+    .btn-cta-white:hover { transform: translateY(-2px); box-shadow: 0 10px 32px rgba(0,0,0,0.18); color: var(--accent2); }
+    .btn-cta-outline {
+      padding: 15px 32px; border-radius: var(--radius-sm);
+      border: 2px solid rgba(255,255,255,0.5);
+      font-family: var(--font-display); font-size: 15px; font-weight: 700;
+      color: rgba(255,255,255,0.9); transition: all var(--transition);
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    .btn-cta-outline:hover { border-color: #fff; color: #fff; background: rgba(255,255,255,0.1); }
+
+    /* ── FOOTER ───────────────────────────────────────────── */
+    .land-footer {
+      background: var(--bg2); border-top: 1px solid var(--border);
+      padding: 32px 56px;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 16px;
+    }
+    .footer-logo { font-family: var(--font-display); font-size: 18px; font-weight: 900; color: var(--text); }
+    .footer-logo span { color: var(--accent); }
+    .footer-copy { font-size: 12.5px; color: var(--text3); font-family: var(--font-mono); }
+    .footer-links { display: flex; gap: 20px; }
+    .footer-links a { font-size: 13px; color: var(--text3); transition: color var(--transition); }
+    .footer-links a:hover { color: var(--accent); }
+
+    /* ── ANIMATIONS ───────────────────────────────────────── */
+    @keyframes fadeUp  { from{opacity:0;transform:translateY(24px)} to{opacity:1;transform:translateY(0)} }
+    @keyframes fadeLeft{ from{opacity:0;transform:translateX(24px)} to{opacity:1;transform:translateX(0)} }
+
+    /* ── RESPONSIVE ───────────────────────────────────────── */
+    @media (max-width: 1000px) {
+      .hero-right { display: none; }
+      .how-grid { grid-template-columns: repeat(2,1fr); gap: 32px; }
+      .how-grid::before { display: none; }
+      .stats-band-inner { grid-template-columns: repeat(2,1fr); gap: 24px; }
+      .stat-band-item { border-right: none; border-bottom: 1px solid rgba(255,255,255,0.2); padding-bottom: 20px; }
+    }
+    @media (max-width: 700px) {
+      .land-nav { padding: 0 20px; }
+      .nav-links { display: none; }
+      .hero { padding: 90px 24px 60px; }
+      .land-section { padding: 64px 24px; }
+      .stats-band { padding: 40px 24px; }
+      .cta-section { padding: 64px 24px; }
+      .land-footer { padding: 24px; }
+      .scroll-indicator { display: none; }
+      .fc-banner { padding: 32px 24px; gap: 28px; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="ss-cursor"></div>
+<div id="ss-cursor-ring"></div>
+
+<nav class="land-nav" id="landNav">
+  <a href="index.php" class="nav-logo">
+    <div class="nav-logo-badge">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20" style="color:#fff"><path d="M17 8C8 10 5.9 16.17 3.82 22a22 22 0 0 0 15.18-9C19 13 20 9 17 8z"/><path d="M3.82 22c2-2 7.5-7 13.18-7"/></svg>
+    </div>
+    <div class="nav-logo-name">SoilSync</div>
+  </a>
+
+  <div class="nav-links">
+    <a href="#features"><?= t('land_features') ?></a>
+    <a href="#farmers-card"><?= t('nav_farmers_card') ?></a>
+    <a href="#how"><?= currentLang()==='bn' ? 'কিভাবে কাজ করে' : 'How It Works' ?></a>
+    <a href="#cta"><?= t('land_get_started') ?></a>
+  </div>
+
+  <div class="nav-actions">
+    <button class="btn btn-outline btn-primary btn-sm theme-btn" id="themeToggle" onclick="toggleTheme()">
+      <span class="tb-icon" id="themeIcon">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </span>
+      <span id="themeLabel"><?= t('topbar_dark_mode') ?></span>
+    </button>
+    <?php $sl = currentLang()==='en' ? 'bn' : 'en'; ?>
+    <a href="?lang=<?= $sl ?>" class="btn btn-outline btn-primary btn-sm" style="gap:5px;display:inline-flex;align-items:center;">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+      <?= currentLang()==='en' ? 'বাংলা' : 'English' ?>
+    </a>
+    <a href="auth.php" class="btn btn-outline btn-md"><?= t('btn_login') ?></a>
+    <a href="auth.php?tab=register" class="btn btn-outline btn-primary btn-md"><?= t('btn_register') ?></a>
+  </div>
+</nav>
+
+
+<section class="hero">
+  <div class="hero-blob1"></div>
+  <div class="hero-blob2"></div>
+
+  <div class="hero-content">
+    <div class="hero-eyebrow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> <?= t('land_hero_eyebrow') ?> </div> <br>
+    <div class="hero-eyebrow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg> FROM SOIL TO SYSTEM </div>
+
+    <?php if(currentLang()==='bn'): ?>
+    <h1 class="hero-title">
+      স্মার্টভাবে<br>
+      চাষ করুন,<br>
+      ভালো <span class="hl">ফলন পান।</span>
+    </h1>
+    <?php else: ?>
+    <h1 class="hero-title">
+      Farm<br>
+      Smartly,<br>
+      Earn <span class="hl">More.</span>
+    </h1>
+    <?php endif; ?>
+
+    <p class="hero-desc"><?= t('land_hero_desc') ?></p>
+
+    <div class="hero-actions">
+      <a href="auth.php?tab=register" class="btn-hero-primary">
+        <?= t('land_get_started') ?> <span>→</span>
+      </a>
+      <a href="#features" class="btn-hero-outline">
+        <span>▾</span> <?= currentLang()==='bn' ? 'বৈশিষ্ট্য দেখুন' : 'Explore Features' ?>
+      </a>
+    </div>
+  </div>
+
+  <div class="hero-right">
+    <div class="float-card">
+      <div class="float-card-label"><?= currentLang()==='bn' ? 'নিবন্ধিত কৃষক' : 'Registered Farmers' ?></div>
+      <div class="float-card-val"><?= number_format($totalFarmers) ?>+</div>
+      <div class="float-card-sub"><?= currentLang()==='bn' ? 'সক্রিয় ব্যবহারকারী' : 'Active Users' ?></div>
+      <div class="float-card-live"><div class="live-dot"></div> <?= currentLang()==='bn' ? 'লাইভ ডেটা' : 'Live Data' ?></div>
+    </div>
+    <div class="float-card">
+      <div class="float-card-label"><?= currentLang()==='bn' ? 'পোকার প্রতিবেদন' : 'Pest Reports' ?></div>
+      <div class="float-card-val"><?= number_format($totalReports) ?>+</div>
+      <div class="float-card-sub"><?= currentLang()==='bn' ? 'সারা বাংলাদেশ থেকে' : 'From all over Bangladesh' ?></div>
+      <div class="float-card-live"><div class="live-dot"></div> <?= currentLang()==='bn' ? 'রিয়েল-টাইম' : 'Real-time' ?></div>
+    </div>
+    <div class="float-card">
+      <div class="float-card-label">Weather Updates</div>
+      <div class="float-card-val">64</div>
+      <div class="float-card-sub">Districts Data Coverage</div>
+      <div class="float-card-live"><div class="live-dot"></div> Daily Updates</div>
+    </div>
+  </div>
+
+  <div class="scroll-indicator">
+    <div class="scroll-line"></div>
+    <span>Scroll Down</span>
+  </div>
+</section>
+
+
+<div class="feat-strip">
+  <div class="feat-strip-inner">
+    <?php
+    $svgPest = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M12 2a5 5 0 0 1 5 5v3H7V7a5 5 0 0 1 5-5z"/><path d="M7 10v4a5 5 0 0 0 10 0v-4"/></svg>';
+    $svgShield = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>';
+    $svgDrop = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>';
+    $svgLeaf = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M17 8C8 10 5.9 16.17 3.82 22a22 22 0 0 0 15.18-9C19 13 20 9 17 8z"/></svg>';
+    $svgCalendar = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+    $svgDollar = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>';
+    $svgNotif = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>';
+    $svgCloud = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>';
+    $svgMap = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/></svg>';
+    $svgRotate = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><polyline points="1 4 1 10 7 10"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>';
+    $svgBank = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><rect x="3" y="9" width="18" height="13" rx="2"/><path d="M8 9V5a4 4 0 0 1 8 0v4"/></svg>';
+    $svgCard = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>';
+    $svgGlobe = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
+    $svgQ = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+
+    $bn = currentLang() === 'bn';
+    $strips = [
+      [$svgPest,     $bn ? 'পোকা পর্যবেক্ষণ' : 'Pest Monitoring'],
+      [$svgShield,   $bn ? 'রোগ সমাধান' : 'Disease Solutions'],
+      [$svgDrop,     $bn ? 'স্মার্ট সেচ' : 'Smart Irrigation'],
+      [$svgLeaf,     $bn ? 'বীজ অনুসন্ধান' : 'Seed Finder'],
+      [$svgCalendar, $bn ? 'ফসল ট্র্যাকিং' : 'Crop Tracking'],
+      [$svgDollar,   $bn ? 'বাজার মূল্য' : 'Market Prices'],
+      [$svgNotif,    $bn ? 'দৈনিক পরামর্শ' : 'Daily Advisory'],
+      [$svgCloud,    $bn ? 'আবহাওয়া তথ্য' : 'Weather Info'],
+      [$svgNotif,    $bn ? 'স্মার্ট সতর্কতা' : 'Smart Alerts'],
+      [$svgMap,      $bn ? 'জমি ব্যবস্থাপনা' : 'Land Management'],
+      [$svgRotate,   $bn ? 'ফসল পরিক্রমা' : 'Crop Rotation'],
+      [$svgBank,     $bn ? 'ঋণ তথ্য' : 'Loan Info'],
+      [$svgCard,     $bn ? 'কৃষক কার্ড' : 'Farmers Card'],
+      [$svgGlobe,    $bn ? 'প্রাদুর্ভাব মানচিত্র' : 'Outbreak Map'],
+      [$svgQ,        $bn ? 'বিশেষজ্ঞ Q&A' : 'Expert Q&A'],
+    ];
+    $all = array_merge($strips, $strips);
+    foreach ($all as $s): ?>
+    <div class="strip-pill">
+      <span class="si"><?= $s[0] ?></span>
+      <span><?= $s[1] ?></span>
+    </div>
+    <?php endforeach; ?>
+  </div>
+</div>
+
+
+<div class="stats-band">
+  <div class="stats-band-inner">
+    <div class="stat-band-item">
+      <div class="stat-band-val"><?= number_format($totalFarmers) ?>+</div>
+      <div class="stat-band-label"><?= t('land_stats_farmers') ?></div>
+    </div>
+    <div class="stat-band-item">
+      <div class="stat-band-val"><?= number_format($totalFields) ?>+</div>
+      <div class="stat-band-label"><?= t('land_stats_fields') ?></div>
+    </div>
+    <div class="stat-band-item">
+      <div class="stat-band-val"><?= number_format($totalReports) ?>+</div>
+      <div class="stat-band-label"><?= t('land_stats_reports') ?></div>
+    </div>
+    <div class="stat-band-item">
+      <div class="stat-band-val">64</div>
+      <div class="stat-band-label"><?= currentLang()==='bn' ? 'জেলা কভারেজ' : 'District Coverage' ?></div>
+    </div>
+  </div>
+</div>
+
+
+<section class="land-section" id="features">
+  <div class="land-section-inner">
+    <span class="section-eyebrow reveal">Our Services</span>
+    <h2 class="section-heading reveal">
+      Modern Farmer's<br>
+      <em>Everything in One Place.</em>
+    </h2>
+    <p class="section-body reveal">
+      From sowing seeds to harvesting — SoilSync provides you with data-driven advice for every decision.
+    </p>
+
+    <div class="features-grid reveal-stagger">
+      <?php
+      $ic = [
+        'map'    => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="32" height="32"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>',
+        'crop'   => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="32" height="32"><path d="M12 22V12"/><path d="M5 12C5 8.5 7 5 12 5s7 3.5 7 7"/><path d="M12 12C10 9 7 8 5 9"/><path d="M12 12c2-3 5-4 7-3"/></svg>',
+        'pest'   => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="32" height="32"><path d="M12 2a5 5 0 0 1 5 5v3H7V7a5 5 0 0 1 5-5z"/><path d="M7 10v4a5 5 0 0 0 10 0v-4"/><path d="M4 10h3M17 10h3"/></svg>',
+        'shield' => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="32" height="32"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+        'drop'   => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="32" height="32"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>',
+        'leaf'   => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="32" height="32"><path d="M17 8C8 10 5.9 16.17 3.82 22a22 22 0 0 0 15.18-9C19 13 20 9 17 8z"/></svg>',
+        'rotate' => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="32" height="32"><polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>',
+        'globe'  => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="32" height="32"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
+        'dollar' => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="32" height="32"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
+        'signal' => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="32" height="32"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>',
+        'bank'   => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="32" height="32"><rect x="3" y="9" width="18" height="13" rx="2"/><path d="M8 9V5a4 4 0 0 1 8 0v4"/><line x1="12" y1="13" x2="12" y2="17"/></svg>',
+        'qa'     => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="32" height="32"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+      ];
+      $bn = currentLang() === 'bn';
+      $feats = [
+        ['01','map',   $bn?'জমি ব্যবস্থাপনা':'Land Management',   $bn?'মাটির ধরন, আয়তন ও অবস্থান সহ সব জমি ট্র্যাক করুন।':'Track all your fields including soil type, area, and location.',   $bn?'ধাপ ১':'Phase 1',false],
+        ['02','crop',  $bn?'ফসল ট্র্যাকিং':'Crop Tracking',        $bn?'কী রোপণ করেছেন তা রেকর্ড করুন। রোপণ থেকে ফসল তোলা পর্যন্ত পর্যবেক্ষণ করুন।':'Record what you planted and when. Monitor growth from sowing to harvesting.', $bn?'ধাপ ১':'Phase 1',false],
+        ['03','pest',  $bn?'পোকা পর্যবেক্ষণ':'Pest Monitoring',     $bn?'তাৎক্ষণিকভাবে পোকার আক্রমণ রিপোর্ট করুন — অবস্থান, ফসলের ধরন ও তীব্রতা সহ।':'Instantly report pest outbreaks including location, crop type, and severity.', $bn?'রিয়েল-টাইম':'Real-time',false],
+        ['04','shield',$bn?'রোগ ও সমাধান':'Disease & Solutions',    $bn?'ফসল নির্বাচন করে রোগ চিহ্নিত করুন এবং বিশেষজ্ঞ-প্রস্তাবিত সমাধান পান।':'Select crop to identify diseases and get expert-recommended solutions.', $bn?'AI-চালিত':'AI-Powered',false],
+        ['05','drop',  $bn?'স্মার্ট সেচ':'Smart Irrigation',         $bn?'আবহাওয়া-ভিত্তিক সেচ পরামর্শ। বৃষ্টির পূর্বাভাস? এড়িয়ে যান। শুষ্ক পূর্বাভাস? সেচ দিন।':'Weather-based irrigation advice. Rain forecast? Skip. Dry forecast? Irrigate now.', $bn?'স্বয়ংক্রিয়':'Automated',false],
+        ['06','leaf',  $bn?'বীজ অনুসন্ধান':'Seed Finder',           $bn?'আপনার ফসলের জন্য সেরা বীজ খুঁজুন। ফলন ও কীটনাশক প্রতিরোধ অনুযায়ী ফিল্টার করুন।':'Find the best seed varieties for your crops. Filter by yield potential.', $bn?'স্মার্ট ফিল্টার':'Smart Filter',false],
+        ['07','rotate',$bn?'ফসল পরিক্রমা পরামর্শক':'Crop Rotation Advisor',$bn?'আগের ফসল ও মাটির ধরনের উপর ভিত্তি করে পরবর্তী ফসলের সুপারিশ।':'Next crop recommendations based on previous crop and soil type.', $bn?'ডেটা-চালিত':'Data-driven',true],
+        ['08','globe', $bn?'প্রাদুর্ভাব মানচিত্র':'Outbreak Map',    $bn?'আপনার জেলায় পোকার আক্রমণের লাইভ মানচিত্র দেখুন। আগে থেকে সতর্ক থাকুন।':'View live map of pest attacks in your district. Be forewarned.', $bn?'লাইভ ম্যাপ':'Live Map',false],
+        ['09','dollar',$bn?'বাজার মূল্য':'Market Prices',            $bn?'কাছের বাজারে লাইভ ফসলের দাম দেখুন। সর্বোচ্চ মুনাফায় বিক্রি করুন।':'Check live crop prices at nearby markets. Sell at the right time.', $bn?'লাইভ ডেটা':'Live Data',false],
+        ['10','signal',$bn?'দৈনিক পরামর্শ':'Daily Advisory',         $bn?'আপনার এলাকার জন্য আবহাওয়া সতর্কতা, পোকার সতর্কতা ও দৈনিক কৃষি পরামর্শ।':'Weather alerts, pest warnings, and daily agricultural advice.', $bn?'লাইভ ফিড':'Live Feed',false],
+        ['11','bank',  $bn?'ঋণ তথ্য কেন্দ্র':'Loan Info Hub',        $bn?'কৃষি ঋণ তুলনা করুন, ব্যক্তিগতকৃত সুপারিশ পান এবং কাছের ব্যাংক অফিস খুঁজুন।':'Compare agricultural loans, get personalized recommendations.', $bn?'স্মার্ট তুলনা':'Smart Compare',true],
+        ['12','qa',    $bn?'বিশেষজ্ঞ Q&A':'Expert Q&A',              $bn?'যেকোনো কৃষি সমস্যায় সরাসরি একজন বিশেষজ্ঞকে জিজ্ঞাসা করুন এবং দ্রুত উত্তর পান।':'Ask an expert directly about any agricultural problem and get quick answers.', $bn?'লাইভ সাপোর্ট':'Live Support',false],
+      ];
+      foreach ($feats as $f): ?>
+      <div class="feat-card-land reveal-item <?= $f[5] ? 'new-feat' : '' ?>">
+        <div class="feat-num"><?= $f[0] ?></div>
+        <span class="feat-emoji" style="font-size:0;line-height:0;"><?= $ic[$f[1]] ?></span>
+        <h3 class="feat-title-land"><?= $f[2] ?></h3>
+        <p class="feat-desc-land"><?= $f[3] ?></p>
+        <span class="feat-tag"><?= $f[4] ?></span>
+      </div>
+      <?php endforeach; ?>
+    </div>
+  </div>
+</section>
+
+<section class="land-section" id="farmers-card"
+         style="background:var(--surface2);padding-top:80px;padding-bottom:80px">
+  <div class="land-section-inner">
+    <span class="section-eyebrow reveal">Government Benefits</span>
+    <h2 class="section-heading reveal">
+      Farmers Card's<br>
+      <em>10 Benefits in One Place.</em>
+    </h2>
+    <p class="section-body reveal">
+      The Government of Bangladesh launched the Farmers Card on April 14, 2026. SoilSync helps you understand and use all the benefits of the card.
+    </p>
+
+    <div class="fc-banner reveal">
+      <div class="fc-banner-text">
+        <div class="fc-banner-eyebrow">🇧🇩 Govt Initiative · Visa + Sonali Bank</div>
+        <div class="fc-banner-title">Farmers Card Hub</div>
+        <div class="fc-banner-desc">
+          Enter your card number — SoilSync will show which benefits you are getting, which you haven't received yet, and the total value of benefits per year. Free for 27.5 million farmers.
+        </div>
+        <a href="auth.php?tab=register"
+           style="display:inline-flex;align-items:center;gap:8px;
+                  background:#fff;color:var(--accent);padding:13px 28px;
+                  border-radius:var(--radius-sm);font-family:var(--font-display);
+                  font-size:14px;font-weight:700;margin-top:24px;
+                  transition:all var(--transition);text-decoration:none;"
+           onmouseover="this.style.transform='translateY(-2px)'"
+           onmouseout="this.style.transform=''">
+          Link Card →
+        </a>
+      </div>
+
+      <div class="fc-benefits">
+        <?php
+        $fcBenefits = [
+          ['&#10003;', 'Subsidized Agricultural Inputs', 'Fertilizer and seeds cheaper than market price'],
+          ['&#10003;', 'Easy Agricultural Loans', 'Only 6% interest at Sonali Bank'],
+          ['&#10003;', 'Direct Cash Subsidy', '2,500 BDT directly to bank every year'],
+          ['&#10003;', 'Crop Insurance Benefits', 'Protection against flood, drought, and pest damage'],
+        ];
+        foreach ($fcBenefits as $b): ?>
+        <div class="fc-benefit">
+          <div class="fc-benefit-icon"><?= $b[0] ?></div>
+          <div class="fc-benefit-text">
+            <div class="fc-benefit-title"><?= $b[1] ?></div>
+            <div><?= $b[2] ?></div>
+          </div>
+        </div>
+        <?php endforeach; ?>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<section class="land-section" id="how">
+  <div class="land-section-inner">
+    <span class="section-eyebrow reveal">Simple Process</span>
+    <h2 class="section-heading reveal">
+      Get Started in<br>
+      <em>Just a Few Minutes.</em>
+    </h2>
+
+    <div class="how-grid reveal-stagger" style="margin-top:56px">
+      <?php
+      $steps = [
+        ['1','Register for Free','Sign up with your phone number and choose your district. No complex forms.'],
+        ['2','Add Your Fields','Set up your fields with soil type and location.'],
+        ['3','Plant & Track Crops','Record crops and get an automated activity schedule.'],
+        ['4','Get Smart Advisory','Receive daily pest alerts, disease solutions, irrigation advice, and market prices.'],
+      ];
+      foreach ($steps as $s): ?>
+      <div class="how-step reveal-item">
+        <div class="how-num"><?= $s[0] ?></div>
+        <h3 class="how-title"><?= $s[1] ?></h3>
+        <p class="how-desc"><?= $s[2] ?></p>
+      </div>
+      <?php endforeach; ?>
+    </div>
+  </div>
+</section>
+
+
+<section class="land-section" style="background:var(--surface2);padding-top:80px;padding-bottom:80px">
+  <div class="land-section-inner">
+    <span class="section-eyebrow reveal">What Farmers Say</span>
+    <h2 class="section-heading reveal">
+      Their Stories.
+    </h2>
+
+    <div class="quotes-grid">
+      <?php
+      $quotes = [
+        ['With SoilSync I knew in advance that brown plant hoppers were attacking my district. I took timely action and saved my crop.','NT','Nazha Tarannum','Rajshahi District'],
+        ['From the Farmers Card Hub I learned I am eligible for over 8,000 BDT in government benefits annually. I didn\'t even know before.','MN','Md. Nurnove','Sylhet District'],
+        ['Following the Crop Rotation Advisor’s recommendation to plant mustard after paddy, soil fertility has improved noticeably this year.','NI','Nahidul Islam','Narsingdi District'],
+        ['The Crop Rotation Advisor suggested planting mustard after paddy. The soil fertility has been much better this year.','MH','Maherab Hossain','Chittagong District'],
+      ];
+      foreach ($quotes as $q): ?>
+      <div class="quote-card reveal-item">
+        <div class="quote-stars" style="color:var(--gold,#e8a000);font-size:14px;letter-spacing:2px;margin-bottom:12px;">★★★★★</div>
+        <p class="quote-text">"<?= $q[0] ?>"</p>
+        <div class="quote-author">
+          <div class="quote-av"><?= $q[1] ?></div>
+          <div>
+            <div class="quote-name"><?= $q[2] ?></div>
+            <div class="quote-loc"><?= $q[3] ?></div>
+          </div>
+        </div>
+      </div>
+      
+      <?php endforeach; ?>
+    </div>
+  </div>
+</section>
+
+
+<section class="cta-section" id="cta">
+  <h2 class="cta-title reveal">Start Smart Farming Today</h2>
+  <p class="cta-desc reveal">
+    Join SoilSync — registration is free, powerful from day one.<br>
+    We stand by the 27.5 million farmers of Bangladesh.
+  </p>
+  <div class="cta-btns reveal">
+    <a href="auth.php?tab=register" class="btn-cta-white">Create a Account →</a>
+    <a href="auth.php" class="btn-cta-outline">Already a member? Login</a>
+  </div>
+</section>
+
+
+<footer class="land-footer">
+  <div>
+    <div class="footer-logo">Soil<span>Sync</span></div>
+    <div class="footer-copy" style="margin-top:6px">
+      © 2026 SoilSync · Built for the farmers of Bangladesh 🇧🇩
+    </div>
+  </div>
+
+  <div class="footer-links">
+    <a href="#features">Features</a>
+    <a href="#farmers-card">Farmers Card</a>
+    <a href="#how">How It Works</a>
+    <a href="auth.php">Login</a>
+    <a href="auth.php?tab=register">Register</a>
+  </div>
+</footer>
+
+<script src="theme.js"></script>
+<script>
+/* Nav scroll effect */
+window.addEventListener('scroll', () => {
+  const nav = document.getElementById('landNav');
+  if (window.scrollY > 30) nav.classList.add('scrolled');
+  else nav.classList.remove('scrolled');
+});
+
+/* Smooth anchor scroll */
+document.querySelectorAll('a[href^="#"]').forEach(a => {
+  a.addEventListener('click', e => {
+    const id = a.getAttribute('href').slice(1);
+    const el = document.getElementById(id);
+    if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  });
+});
+</script>
+</body>
+</html>
